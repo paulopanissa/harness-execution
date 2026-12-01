@@ -20,6 +20,7 @@ Versão pt-BR de `~/.hx/AGENTS.md` (ativa com `language: pt-BR` no `config.yaml`
 - Fallback (Graphify/ai-memory fora): `rg` restrito ao módulo alvo + `rg -i <termo> ~/.hx/fallback-memory.jsonl`.
 - Proibido: `rg` no repo inteiro sem escopo, ler arquivo > 400 linhas sem range (hook `read-guard.sh` bloqueia), despejar árvores.
 - Saída de Bash: `gate.sh` falhou → ler o caminho `log completo:` que ele imprime, com range (sem rerodar). Com RTK ligado (`rtk: true`), comandos voltam filtrados; faltou detalhe → `rtk bypass <cmd>`.
+- Contexto ≥ 70% (hook `context-alert.sh`, aviso único por sessão): fechar a etapa atual, gravar handoff ≤ 40 linhas no caminho que o aviso indica e encerrar pedindo `/clear` + `/hx:continue <nome>`. Mais barato e menos lossy que o auto-compact. Limiar: `context_alert_pct` (0 = off).
 - Lib de terceiros: Context7 antes de chutar API.
 
 ## 3. Anti-.md
@@ -38,6 +39,7 @@ Versão pt-BR de `~/.hx/AGENTS.md` (ativa com `language: pt-BR` no `config.yaml`
 | `gamedev-dev` | game loop, ECS, física, shaders, input, perf |
 | `reviewer` | diff + gate + segurança → `PASS` ou `arquivo:linha — erro` |
 - Skills: SOB DEMANDA. Ler `~/.hx/i18n/pt-BR/skills/<grupo>/<nome>.md` só quando a fase pedir. Nunca pré-carregar.
+- Library (custo zero até precisar): stack sem agente na tabela (`Cargo.toml`→rust, `go.mod`→go, `pom.xml`/`build.gradle`→java/kotlin, `pubspec.yaml`→flutter…) ou `subagent_type` inexistente → se existir, `ls ~/.claude/_library/{agents,commands,rules/ecc}` e ler só o `.md` da stack como instrução (inline ou no prompt do subagente). Nunca mover de volta para `~/.claude/agents` sem pedido.
 - Pausar só em: ambiguidade crítica, falha após 2 tentativas, antes de push/PR.
 
 ## 5. Qualidade
@@ -61,6 +63,7 @@ Ativo se `org_enabled: true` em `~/.hx/config.yaml` E (remote casa `remote_patte
 Claude: `/hx…` nativos. Codex: o TUI rejeita `/hx` custom; use as skills `$hx`, `$hx-fix`, `$hx-pre-pr`… (geradas por `sync.py` em `~/.agents/skills/`). Se `/hx…` chegar como texto, leia `~/.hx/i18n/pt-BR/commands/<arquivo>.md` e execute.
 - `/hx <entrada>` → `hx.md` · `/hx:fix <erro>` → `hx-fix.md` · `/hx:pre-pr` → `hx-pre-pr.md`
 - `/hx:test` → `hx-test.md` · `/hx:game <feature>` → `hx-game.md` · `/hx:clean-legacy` → `hx-clean-legacy.md`
+- `/hx:continue [nome]` → `hx-continue.md` (retoma handoff do alerta de contexto)
 - `/hx:org <fase> <id>` → `hx-org.md` (só com `org_enabled: true`)
 
 ## 9. Codex

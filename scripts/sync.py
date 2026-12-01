@@ -47,6 +47,7 @@ HOOK_MARK_UPDATE = "check_updates.py"
 HOOK_MARK_ORG = "org-only.sh"
 HOOK_MARK_READ = "read-guard.sh"
 HOOK_MARK_GRAPHIFY = "graphify-setup.sh"
+HOOK_MARK_CTX = "context-alert.sh"
 HOOK_MARK_RTK_CLAUDE = "claude"  # → `rtk hook claude`
 HOOK_MARK_RTK_CODEX = "codex"  # → `rtk hook codex`
 
@@ -380,6 +381,9 @@ def sync_settings(ctx: Ctx) -> None:
         settings = _add_hook(settings, "PreToolUse", "Read", f'bash "{hooks_dir}/{HOOK_MARK_READ}"', 10)
     if not _has_hook(settings, "SessionStart", HOOK_MARK_GRAPHIFY):
         settings = _add_hook(settings, "SessionStart", None, f'bash "{hooks_dir}/{HOOK_MARK_GRAPHIFY}"', 5)
+    for event in ("UserPromptSubmit", "PostToolUse"):
+        if not _has_hook(settings, event, HOOK_MARK_CTX):
+            settings = _add_hook(settings, event, None, f'bash "{hooks_dir}/{HOOK_MARK_CTX}"', 5)
     if rtk_enabled(ctx.cfg):
         settings = _with_rtk_hook(settings, HOOK_MARK_RTK_CLAUDE)
 

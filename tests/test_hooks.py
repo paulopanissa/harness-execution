@@ -225,5 +225,71 @@ class GraphifySetupTest(unittest.TestCase):
             time.sleep(0.2)  # aguarda o background soltar o lock antes do cleanup
 
 
+@unittest.skipUnless(BASH, "bash not available")
+class ContextAlertTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        tmp = Path(self._tmp.name)
+        self.hx, self.claude = tmp / "hx", tmp / "claude"
+        self.hx.mkdir()
+        self.claude.mkdir()
+        self.transcript = tmp / "t.jsonl"
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("HX_CTX")}
+        self.env.update({"HX_HOME": str(self.hx), "HX_CLAUDE_HOME": str(self.claude)})
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def write_usage(self, cache_read: int, sidechain_tokens: int = 0) -> None:
+        def line(tokens: int, side: bool) -> str:
+            usage = {"input_tokens": 2, "cache_read_input_tokens": tokens, "cache_creation_input_tokens": 0, "output_tokens": 10}
+            return json.dumps({"type": "assistant", "isSidechain": side, "message": {"usage": usage}}, separators=(",", ":"))
+        lines = [line(cache_read, False)] + ([line(sidechain_tokens, True)] if sidechain_tokens else [])
+        self.transcript.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    def fire(self, event: str = "UserPromptSubmit", session: str = "s1", **extra_env: str) -> subprocess.CompletedProcess[str]:
+        body = json.dumps({"session_id": session, "hook_event_name": event,
+                           "transcript_path": str(self.transcript), "cwd": str(self.hx.parent / "my repo")})
+        return run_hook(BASH, "context-alert.sh", body, {**self.env, **extra_env})
+
+    def test_silent_below_threshold(self) -> None:
+        self.write_usage(100_000)  # 50% of 200k
+        result = self.fire()
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+    def test_alerts_once_with_named_handoff(self) -> None:
+        self.write_usage(150_000, sidechain_tokens=10_000)  # 75% of 200k; sidechain line ignored
+        result = self.fire("PostToolUse")
+        self.assertEqual(result.returncode, 0)
+        out = json.loads(result.stdout)
+        self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PostToolUse")
+        self.assertIn("75%", out["systemMessage"])
+        self.assertIn("/hx:continue my-repo-", out["systemMessage"])
+        self.assertIn("state/sessions/my-repo-", out["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(self.fire().stdout, "")  # same session: no repeat
+        self.assertNotEqual(self.fire(session="s2").stdout, "")  # new session re-arms
+
+    def test_window_auto_1m_and_overrides(self) -> None:
+        self.write_usage(300_000)  # > 200k → 1M window → 30%
+        self.assertEqual(self.fire().stdout, "")
+        self.assertNotEqual(self.fire(session="s3", HX_CTX_ALERT_PCT="25").stdout, "")
+        self.write_usage(150_000)
+        self.assertEqual(self.fire(session="s4", HX_CTX_ALERT_PCT="0").stdout, "")
+        self.assertEqual(self.fire(session="s5", HX_CTX_WINDOW="1000000").stdout, "")
+
+    def test_window_from_claude_auto_compact_setting(self) -> None:
+        (self.claude / "settings.json").write_text('{"autoCompactWindow": 300000}', encoding="utf-8")
+        self.write_usage(150_000)  # 50% of 300k
+        self.assertEqual(self.fire().stdout, "")
+        self.write_usage(215_000)  # ~71% of 300k
+        self.assertIn("/300k", json.loads(self.fire(session="s6").stdout)["systemMessage"])
+        self.assertEqual(self.fire(session="s7", CLAUDE_CODE_AUTO_COMPACT_WINDOW="1000000").stdout, "")
+
+    def test_ignores_missing_transcript_and_other_events(self) -> None:
+        self.assertEqual(self.fire().stdout, "")
+        self.write_usage(190_000)
+        self.assertEqual(self.fire("Stop").stdout, "")
+
+
 if __name__ == "__main__":
     unittest.main()
