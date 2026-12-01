@@ -252,7 +252,7 @@ python3 ~/.hx/scripts/measure.py sessions --project my-api --tool claude --json
 ├── commands/            /hx and subcommands
 ├── skills/              core · quality · stack · gamedev (on demand)
 ├── i18n/pt-BR/          full Brazilian Portuguese rule set
-├── hooks/               block-spec-md · read-guard · org-only · strip-legacy-oc
+├── hooks/               block-spec-md · read-guard · context-alert · graphify-setup · org-only · strip-legacy-oc
 ├── scripts/             install · update · sync · gate · measure · mod · check_updates
 ├── tests/               unittest suite (run in CI on Ubuntu and Windows)
 ├── mods/                catalog + hx-skin
