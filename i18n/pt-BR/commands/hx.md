@@ -29,7 +29,7 @@ Resuma em ≤ 10 linhas: objetivo, aceite, restrições. Não salvar em arquivo.
    - `project.godot`, `*.gd`, `Assets/`+`ProjectSettings/`, deps `phaser|pixi|three|bevy|love`, game loop/ECS → `gamedev-dev`
    - misto → um agente por stack, sequencial (backend antes do frontend).
 3. Agente da stack recebe SÓ: Context Pack + critérios de aceite.
-4. `bash ~/.hx/scripts/gate.sh`. FAIL → devolver as linhas ao mesmo agente. 2 falhas seguidas → PARAR e reportar.
+4. `bash ~/.hx/scripts/gate.sh`. FAIL → devolver as linhas ao mesmo agente. 2 falhas seguidas → PARAR, reportar e sugerir `/hx:evolve` se a causa for lacuna do harness.
 5. **reviewer** com output do gate + aceite. Lista → mesmo agente corrige → volta ao 4 (máx. 2 ciclos).
 6. `PASS` → resumo de PR (5 bullets de `~/.hx/i18n/pt-BR/skills/quality/pre-pr-gate.md`) + `~/.hx/i18n/pt-BR/skills/core/memory-distill.md`.
 7. Perguntar antes de commit/push/PR.

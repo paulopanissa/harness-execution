@@ -29,6 +29,7 @@ class SyncTest(unittest.TestCase):
         self.tmp = Path(self._tmp.name)
         self.env = make_sandbox(self.tmp)
         self.hx, self.claude, self.codex = self.tmp / "hx", self.tmp / "claude", self.tmp / "codex"
+        self.agy = self.tmp / "agy" / "plugins" / "hx"
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -50,18 +51,27 @@ class SyncTest(unittest.TestCase):
         root = (self.hx / "AGENTS.md").read_bytes()
         self.assertEqual((self.claude / "CLAUDE.md").read_bytes(), root)
         self.assertEqual((self.codex / "AGENTS.md").read_bytes(), root)
+        self.assertEqual((self.agy / "rules" / "AGENTS.md").read_bytes(), root)
+        plugin_meta = json.loads((self.agy / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(plugin_meta["name"], "hx")
+        agy_hooks = json.dumps(json.loads((self.agy / "hooks.json").read_text(encoding="utf-8")))
+        for subcmd in ("graphify-setup", "block-spec-md", "read-guard"):
+            self.assertIn(subcmd, agy_hooks)
         for name in AGENT_NAMES:
             self.assertTrue((self.claude / "agents" / f"{name}.md").is_file(), name)
+            self.assertTrue((self.agy / "agents" / f"{name}.md").is_file(), name)
             data = tomllib.loads((self.codex / "agents" / f"{name}.toml").read_text(encoding="utf-8"))
             self.assertEqual(data["name"], name)
             self.assertIn("developer_instructions", data)
         self.assertTrue((self.claude / "commands" / "hx.md").is_file())
+        self.assertTrue((self.claude / "commands" / "hx" / "evolve.md").is_file())
         self.assertFalse((self.claude / "commands" / "hx" / "org.md").exists())
         skills = self.tmp / "codex-skills"
         skill = (skills / "hx" / "SKILL.md").read_text(encoding="utf-8")
         self.assertTrue(skill.startswith("---\nname: hx\ndescription: "))
         self.assertIn("$ARGUMENTS", skill)
         self.assertTrue((skills / "hx-fix" / "SKILL.md").is_file())
+        self.assertTrue((skills / "hx-evolve" / "SKILL.md").is_file())
         self.assertFalse((skills / "hx-org").exists())
         hooks =json.dumps(json.loads((self.claude / "settings.json").read_text(encoding="utf-8"))["hooks"])
         self.assertIn("block-spec-md.sh", hooks)
@@ -80,9 +90,11 @@ class SyncTest(unittest.TestCase):
         self.sync()
         pt = (self.hx / "i18n" / "pt-BR" / "AGENTS.md").read_bytes()
         self.assertEqual((self.claude / "CLAUDE.md").read_bytes(), pt)
+        self.assertEqual((self.agy / "rules" / "AGENTS.md").read_bytes(), pt)
         self.assertEqual((self.claude / "commands" / "hx.md").read_bytes(),
                          (self.hx / "i18n" / "pt-BR" / "commands" / "hx.md").read_bytes())
         self.assertIn("i18n/pt-BR/skills", (self.claude / "agents" / "explorer.md").read_text(encoding="utf-8"))
+        self.assertIn("i18n/pt-BR/skills", (self.agy / "agents" / "explorer.md").read_text(encoding="utf-8"))
         self.assertEqual(self.validate(), [])
 
         config.write_text("language: en\n", encoding="utf-8")

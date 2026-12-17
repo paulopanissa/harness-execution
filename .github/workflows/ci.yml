@@ -26,6 +26,6 @@ jobs:
       - name: Shell syntax
         run: for f in hooks/*.sh scripts/*.sh; do bash -n "$f"; done
       - name: Python compile
-        run: python -m py_compile scripts/*.py tests/*.py
+        run: python -m py_compile hooks/*.py scripts/*.py tests/*.py
       - name: Tests
         run: python -m unittest discover -s tests -t tests -v

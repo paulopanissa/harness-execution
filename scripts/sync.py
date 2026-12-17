@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""sync.py — sincroniza ~/.hx com Claude Code (~/.claude) e Codex CLI (~/.codex).
+"""sync.py — sincroniza ~/.hx com Claude Code (~/.claude), Codex CLI (~/.codex) e Antigravity (~/.gemini/config).
 
-- Linka ~/.claude/CLAUDE.md e ~/.codex/AGENTS.md -> ~/.hx/AGENTS.md
+- Linka ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md e ~/.gemini/config/plugins/hx/rules/AGENTS.md -> ~/.hx/AGENTS.md
   (symlink; sem permissão no Windows → hardlink; último recurso → cópia).
-- Gera agentes em ~/.claude/agents/*.md e ~/.codex/agents/*.toml.
-- Expõe comandos em ~/.claude/commands/ (hx.md + hx/<sub>.md => /hx:<sub>).
-- Merge seguro de hooks em ~/.claude/settings.json (com backup).
+- Gera agentes em ~/.claude/agents/*.md, ~/.codex/agents/*.toml e ~/.gemini/config/plugins/hx/agents/*.md.
+- Expõe comandos em ~/.claude/commands/ e skills em ~/.agents/skills/ (Codex + Antigravity).
+- Merge seguro de hooks em ~/.claude/settings.json e geração de hooks.json do plugin Antigravity.
 - `rtk: true` + binário no PATH → hook `rtk hook claude|codex` (settings.json e ~/.codex/hooks.json).
   Desligar não remove o hook (pode ter sido instalado pelo próprio RTK): use `rtk init -g --uninstall`.
 Arquivos de terceiros sobrescritos vão para ~/.hx/backups/<timestamp>/.
@@ -26,6 +26,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hxlib import (  # noqa: E402
+    AGY_PLUGIN_HOME,
     CLAUDE_HOME,
     CODEX_HOME,
     CODEX_SKILLS_HOME,
@@ -66,6 +67,22 @@ CODEX_TOOL_MAP = {
     "TodoWrite": "`update_plan`",
 }
 _CODEX_TOOL_RE = re.compile(r"`(" + "|".join(CODEX_TOOL_MAP) + r")`")
+
+AGY_TOOL_MAP = {
+    "Read": "`read_file`",
+    "Grep": "`rg` (`run_command`)",
+    "Glob": "`rg --files` (`run_command`)",
+    "Edit": "`edit_file`",
+    "MultiEdit": "`edit_file`",
+    "Write": "`write_file`",
+    "NotebookEdit": "`edit_file`",
+    "Bash": "`run_command`",
+    "Agent": "`invoke_subagent`",
+    "Task": "`invoke_subagent`",
+    "AskUserQuestion": "`ask_question`",
+    "TodoWrite": "`update_steps`",
+}
+_AGY_TOOL_RE = re.compile(r"`(" + "|".join(AGY_TOOL_MAP) + r")`")
 
 
 @dataclass
@@ -218,6 +235,20 @@ def build_codex_agent(meta: dict[str, str], body: str, cfg: dict[str, Any]) -> s
     return "\n".join(lines) + "\n"
 
 
+def build_agy_agent(meta: dict[str, str], body: str, cfg: dict[str, Any]) -> str:
+    instructions = _AGY_TOOL_RE.sub(lambda m: AGY_TOOL_MAP[m.group(1)], body.strip())
+    lines = [
+        "---",
+        f"name: {meta['name']}",
+        f"description: {_yaml_quote(meta.get('description', ''))}",
+    ]
+    model = resolve_model(cfg, "agy", meta.get("tier", "default"))
+    if model:
+        lines.append(f"model: {model}")
+    lines.append("---")
+    return "\n".join(lines) + "\n\n" + instructions + "\n"
+
+
 def sync_agents(ctx: Ctx) -> None:
     for root in sorted((HX_HOME / "agents").glob("*.md")):
         src = localized(f"agents/{root.name}", ctx.cfg)
@@ -227,6 +258,7 @@ def sync_agents(ctx: Ctx) -> None:
         name = meta["name"]
         write_generated(ctx, CLAUDE_HOME / "agents" / f"{name}.md", build_claude_agent(meta, body, ctx.cfg))
         write_generated(ctx, CODEX_HOME / "agents" / f"{name}.toml", build_codex_agent(meta, body, ctx.cfg))
+        write_generated(ctx, AGY_PLUGIN_HOME / "agents" / f"{name}.md", build_agy_agent(meta, body, ctx.cfg))
 
 
 # ---------------------------------------------------------------- commands
@@ -237,18 +269,19 @@ def command_target(stem: str) -> Path:
 
 
 def build_codex_skill(stem: str, text: str) -> str:
-    """Codex TUI intercepta `/hx` como comando nativo; o equivalente lá é a skill `$hx`."""
+    """Codex TUI (`$hx`) e Antigravity (`/hx` ou `$hx`) compartilham `~/.agents/skills/`."""
     meta, body = parse_frontmatter(text)
     desc = meta.get("description", stem).replace('"', "'")
     hint = meta.get("argument-hint", "")
+    slash = "/hx" if stem == "hx" else f"/hx:{stem.removeprefix('hx-')}"
     body = _CODEX_TOOL_RE.sub(lambda m: CODEX_TOOL_MAP[m.group(1)], body.strip())
     return (
         "---\n"
         f"name: {stem}\n"
-        f'description: "{desc}. Use only when the user explicitly invokes ${stem}."\n'
+        f'description: "{desc}. Explicit ${stem} or {slash} only."\n'
         "---\n"
         "<!-- Gerado por ~/.hx/scripts/sync.py a partir de ~/.hx/commands — não edite aqui. -->\n"
-        f"Invocation: `${stem} {hint}`. `$ARGUMENTS` = text the user wrote after `${stem}` (may be empty).\n\n"
+        f"Invocation: `${stem} {hint}` (Codex) or `{slash} {hint}` (Antigravity). `$ARGUMENTS` = text the user wrote after the command (may be empty).\n\n"
         f"{body}\n"
     )
 
@@ -360,6 +393,53 @@ def _with_rtk_hook(data: dict[str, Any], agent: str) -> dict[str, Any]:
     return _add_hook(data, "PreToolUse", "Bash", f"rtk hook {agent}", 10)
 
 
+def sync_agy(ctx: Ctx, agents_md: Path) -> None:
+    """Sincroniza o plugin `hx` do Antigravity em `~/.gemini/config/plugins/hx/`."""
+    version_file = HX_HOME / "VERSION"
+    version = version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else "0.3.0"
+    manifest = {
+        "name": "hx",
+        "displayName": "HX — Harness Execution",
+        "version": version,
+        "description": "Token-lean execution harness for Claude Code, Codex CLI and Antigravity with surgical context packs, deterministic gate and Harness² evolution.",
+        "repository": "https://github.com/paulopanissa/harness-execution",
+        "suggestedPrompts": [
+            "/hx fix failing test with root-cause diagnosis",
+            "/hx:pre-pr run deterministic gate and review diff",
+            "/hx:evolve propose and probe a harness improvement",
+        ],
+    }
+    write_generated(ctx, AGY_PLUGIN_HOME / "plugin.json", json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+    link_file(ctx, agents_md, AGY_PLUGIN_HOME / "rules" / "AGENTS.md")
+
+    hook_script = (HX_HOME / "hooks" / "agy-hook.py").as_posix()
+    py = _python_cmd()
+    agy_hooks = {
+        "hx-graphify-setup": {
+            "SessionStart": [
+                {"type": "command", "command": f'{py} "{hook_script}" graphify-setup', "timeout": 5},
+            ],
+        },
+        "hx-block-spec-md": {
+            "PreToolUse": [
+                {
+                    "matcher": "write_file|edit_file",
+                    "hooks": [{"type": "command", "command": f'{py} "{hook_script}" block-spec-md', "timeout": 10}],
+                },
+            ],
+        },
+        "hx-read-guard": {
+            "PreToolUse": [
+                {
+                    "matcher": "read_file",
+                    "hooks": [{"type": "command", "command": f'{py} "{hook_script}" read-guard', "timeout": 10}],
+                },
+            ],
+        },
+    }
+    write_generated(ctx, AGY_PLUGIN_HOME / "hooks.json", json.dumps(agy_hooks, indent=2, ensure_ascii=False) + "\n")
+
+
 def sync_codex_hooks(ctx: Ctx) -> None:
     """Codex lê hooks de $CODEX_HOME/hooks.json (mesmo formato do settings.json do Claude)."""
     if not rtk_enabled(ctx.cfg):
@@ -441,6 +521,7 @@ def main() -> int:
     try:
         link_file(ctx, agents_md, CLAUDE_HOME / "CLAUDE.md")
         link_file(ctx, agents_md, CODEX_HOME / "AGENTS.md")
+        sync_agy(ctx, agents_md)
         sync_agents(ctx)
         sync_commands(ctx)
         prune_stale(ctx, previous)

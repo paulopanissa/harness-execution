@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mod  # noqa: E402
 from hxlib import (  # noqa: E402
+    AGY_PLUGIN_HOME,
     CLAUDE_HOME,
     CODEX_HOME,
     FALLBACK_MEMORY,
@@ -86,7 +87,7 @@ def install_org(preset_url: str) -> bool:
 
 
 def make_executable() -> None:
-    for pattern in ("hooks/*.sh", "scripts/*.sh", "scripts/*.py"):
+    for pattern in ("hooks/*.sh", "hooks/*.py", "scripts/*.sh", "scripts/*.py"):
         for path in HX_HOME.glob(pattern):
             path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
@@ -105,7 +106,7 @@ def _same_content(a: Path, b: Path) -> bool:
 def validate(org: bool) -> list[str]:
     errors: list[str] = []
     agents_md = localized("AGENTS.md", load_config())
-    for link in (CLAUDE_HOME / "CLAUDE.md", CODEX_HOME / "AGENTS.md"):
+    for link in (CLAUDE_HOME / "CLAUDE.md", CODEX_HOME / "AGENTS.md", AGY_PLUGIN_HOME / "rules" / "AGENTS.md"):
         if not _same_content(agents_md, link):
             errors.append(f"{link} não aponta para {agents_md}")
 
@@ -113,6 +114,8 @@ def validate(org: bool) -> list[str]:
         name = parse_frontmatter(src.read_text(encoding="utf-8"))[0].get("name", src.stem)
         if not (CLAUDE_HOME / "agents" / f"{name}.md").is_file():
             errors.append(f"agente Claude ausente: {name}")
+        if not (AGY_PLUGIN_HOME / "agents" / f"{name}.md").is_file():
+            errors.append(f"agente Antigravity ausente: {name}")
         toml_path = CODEX_HOME / "agents" / f"{name}.toml"
         try:
             data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
@@ -137,8 +140,24 @@ def validate(org: bool) -> list[str]:
     except (OSError, ValueError) as err:
         errors.append(f"settings.json: {err}")
 
+    try:
+        plugin = json.loads((AGY_PLUGIN_HOME / "plugin.json").read_text(encoding="utf-8"))
+        if plugin.get("name") != "hx":
+            errors.append("plugin.json do Antigravity sem name=hx")
+        agy_hooks = json.dumps(json.loads((AGY_PLUGIN_HOME / "hooks.json").read_text(encoding="utf-8")))
+        for subcmd in ("graphify-setup", "block-spec-md", "read-guard"):
+            if subcmd not in agy_hooks:
+                errors.append(f"hook Antigravity ausente: {subcmd}")
+    except (OSError, ValueError) as err:
+        errors.append(f"Antigravity plugin: {err}")
+
     if os.name != "nt":
-        for path in [*HX_HOME.glob("hooks/*.sh"), *HX_HOME.glob("scripts/*.sh"), *HX_HOME.glob("scripts/*.py")]:
+        for path in [
+            *HX_HOME.glob("hooks/*.sh"),
+            *HX_HOME.glob("hooks/*.py"),
+            *HX_HOME.glob("scripts/*.sh"),
+            *HX_HOME.glob("scripts/*.py"),
+        ]:
             if not os.access(path, os.X_OK):
                 errors.append(f"sem permissão de execução: {path}")
     return errors

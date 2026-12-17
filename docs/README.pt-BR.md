@@ -6,12 +6,13 @@
   <a href="../LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-bd93f9?style=flat-square"></a>
   <img alt="Claude Code" src="https://img.shields.io/badge/Claude%20Code-ready-ff92d0?style=flat-square">
   <img alt="Codex CLI" src="https://img.shields.io/badge/Codex%20CLI-ready-6cc3d5?style=flat-square">
+  <img alt="Antigravity" src="https://img.shields.io/badge/Antigravity-ready-a78bfa?style=flat-square">
   <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-7ee0a1?style=flat-square">
   <img alt="deps" src="https://img.shields.io/badge/deps-stdlib%20only-f1c27d?style=flat-square">
 </p>
 
 <p align="center">
-  <b>Um único harness de agentes para Claude Code e Codex CLI.</b><br>
+  <b>Um único harness de agentes para Claude Code, Codex CLI e Antigravity.</b><br>
   Menos tokens, nenhum <code>.md</code> de spec perdido no repo, e cada tarefa roteada para o agente certo da stack.
 </p>
 
@@ -29,7 +30,7 @@ Agentes de código gastam token em três lugares: contexto que ninguém pediu, t
 | Skills pré-carregadas | Skills ficam em `skills/` e só são lidas **quando a fase pede**. Nada entra no prompt por padrão. |
 | `plan.md`, `analysis.md`, `notes.md`… | Hook `block-spec-md.sh` **bloqueia** a criação de `.md` intermediário. Plano vive na conversa. |
 | "Pronto" sem prova | `gate.sh` roda typecheck, lint e testes **só dos arquivos alterados**. Sem `GATE: PASS`, não está pronto. |
-| Duas ferramentas, duas configs | `AGENTS.md` é a fonte única, linkada em `~/.claude/CLAUDE.md` e `~/.codex/AGENTS.md`. Agentes viram `.md` (Claude) e `.toml` (Codex) gerados pelo `sync.py`. |
+| Três ferramentas, três configs | `AGENTS.md` é a fonte única, linkada em `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` e `~/.gemini/config/plugins/hx/rules/AGENTS.md`. Agentes, skills e hooks são gerados pelo `sync.py`. |
 
 ## Instalação
 
@@ -120,6 +121,7 @@ Pausa só em três casos: ambiguidade crítica, falha após 2 tentativas, antes 
 | `/hx:pre-pr` | gate + review + resumo de PR |
 | `/hx:game <feature>` | fluxo de gamedev (loop, ECS, perf budget) |
 | `/hx:clean-legacy` | remove configs de orquestradores antigos do `CLAUDE.md` |
+| `/hx:evolve [sintoma]` | evolução recursiva Harness² (Propose → Probe → Compose + biblioteca, sem API paga) |
 | `/hx:org <fase> <id>` | fase do fluxo corporativo (só com módulo org ativo) |
 
 No Codex, os mesmos comandos funcionam como texto: o `AGENTS.md` instrui o agente a ler `~/.hx/commands/<arquivo>.md`.
