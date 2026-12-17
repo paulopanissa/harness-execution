@@ -29,7 +29,7 @@ Summarize in ≤ 10 lines: goal, acceptance, constraints. Do not save to a file.
    - `project.godot`, `*.gd`, `Assets/`+`ProjectSettings/`, deps `phaser|pixi|three|bevy|love`, game loop/ECS → `gamedev-dev`
    - mixed → one agent per stack, sequential (backend before frontend).
 3. The stack agent receives ONLY: Context Pack + acceptance criteria.
-4. `bash ~/.hx/scripts/gate.sh`. FAIL → hand the lines back to the same agent. 2 failures in a row → STOP and report.
+4. `bash ~/.hx/scripts/gate.sh`. FAIL → hand the lines back to the same agent. 2 failures in a row → STOP, report and suggest `/hx:evolve` if a harness gap caused it.
 5. **reviewer** with the gate output + acceptance. Error list → same agent fixes → back to 4 (max 2 cycles).
 6. `PASS` → PR summary (5 bullets from `~/.hx/skills/quality/pre-pr-gate.md`) + `~/.hx/skills/core/memory-distill.md`.
 7. Ask before commit/push/PR.

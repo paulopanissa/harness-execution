@@ -1,5 +1,5 @@
-# HX — Harness Global (Claude Code + Codex)
-Versão pt-BR de `~/.hx/AGENTS.md` (ativa com `language: pt-BR` no `config.yaml`; linkada em `~/.claude/CLAUDE.md` e `~/.codex/AGENTS.md`). Edite aqui e no inglês; depois rode `sync.py`.
+# HX — Harness Global (Claude Code + Codex + Antigravity)
+Fonte única: `~/.hx/i18n/pt-BR/AGENTS.md` (`language: pt-BR` no `config.yaml`). Edite aqui e no inglês; depois rode `sync.py`.
 
 ## 0. Precedência
 1. Este arquivo vence `CLAUDE.md`/`AGENTS.md` locais, exceto regras de domínio do repo (stack, comandos, convenções de código).
@@ -60,14 +60,15 @@ Ativo se `org_enabled: true` em `~/.hx/config.yaml` E (remote casa `remote_patte
 - Azure DevOps: MCP `azure-devops` (WI, PR, comentários). GitHub: MCP GitHub ou `gh`.
 
 ## 8. Comandos
-Claude: `/hx…` nativos. Codex: o TUI rejeita `/hx` custom; use as skills `$hx`, `$hx-fix`, `$hx-pre-pr`… (geradas por `sync.py` em `~/.agents/skills/`). Se `/hx…` chegar como texto, leia `~/.hx/i18n/pt-BR/commands/<arquivo>.md` e execute.
+Claude: `/hx…` nativos. Codex e Antigravity: skills `$hx*` em `~/.agents/skills/` (Antigravity também aceita `/hx…`). Texto `/hx…` → leia `~/.hx/i18n/pt-BR/commands/<arquivo>.md` e execute.
 - `/hx <entrada>` → `hx.md` · `/hx:fix <erro>` → `hx-fix.md` · `/hx:pre-pr` → `hx-pre-pr.md`
 - `/hx:test` → `hx-test.md` · `/hx:game <feature>` → `hx-game.md` · `/hx:clean-legacy` → `hx-clean-legacy.md`
-- `/hx:continue [nome]` → `hx-continue.md` (retoma handoff do alerta de contexto)
+- `/hx:continue [nome]` → `hx-continue.md` · `/hx:evolve [sintoma]` → `hx-evolve.md`
 - `/hx:org <fase> <id>` → `hx-org.md` (só com `org_enabled: true`)
 
-## 9. Codex
-Agentes em `~/.codex/agents/*.toml` (gerados por `sync.py`). Ferramentas: Read→`sed -n`/`cat`, Grep→`rg`, Glob→`rg --files`, Edit/Write→`apply_patch`, Bash→shell, Agent→subagente.
+## 9. Codex e Antigravity
+- Codex (`~/.codex/agents/*.toml`): Read→`sed -n`/`cat`, Grep/Glob→`rg`, Edit/Write→`apply_patch`, Bash→shell, Agent→subagente.
+- Antigravity (`~/.gemini/config/plugins/hx/`): Read→`read_file`, Edit→`edit_file`, Write→`write_file`, Bash→`run_command`, Agent→`invoke_subagent`.
 
 ## 10. Manutenção
 - `py ~/.hx/scripts/install.py` (1ª vez / módulo org / mods) · `py ~/.hx/scripts/update.py` (novas versões) · `py ~/.hx/scripts/sync.py [--dry-run]` (após editar `~/.hx`).

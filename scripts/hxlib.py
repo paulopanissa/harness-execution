@@ -16,8 +16,10 @@ HOME = Path.home()
 HX_HOME = Path(os.environ.get("HX_HOME", HOME / ".hx")).expanduser()
 CLAUDE_HOME = Path(os.environ.get("HX_CLAUDE_HOME", HOME / ".claude")).expanduser()
 CODEX_HOME = Path(os.environ.get("CODEX_HOME", HOME / ".codex")).expanduser()
-# Skills de usuário do Codex CLI (`$nome` no prompt).
+# Skills de usuário compartilhadas por Codex CLI (`$nome`) e Antigravity (`/nome`).
 CODEX_SKILLS_HOME = Path(os.environ.get("HX_CODEX_SKILLS_HOME", HOME / ".agents" / "skills")).expanduser()
+AGY_HOME = Path(os.environ.get("HX_AGY_HOME", HOME / ".gemini" / "config")).expanduser()
+AGY_PLUGIN_HOME = AGY_HOME / "plugins" / "hx"
 
 CONFIG_PATH = HX_HOME / "config.yaml"
 LAST_SYNC_PATH = HX_HOME / ".last_sync"
@@ -46,6 +48,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "codex_fast": "",
         "codex_default": "",
         "codex_deep": "",
+        "agy_fast": "",
+        "agy_default": "",
+        "agy_deep": "",
     },
     "fallbacks": {
         "claude_fast": "sonnet",
@@ -54,6 +59,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "codex_fast": "",
         "codex_default": "",
         "codex_deep": "",
+        "agy_fast": "",
+        "agy_default": "",
+        "agy_deep": "",
     },
 }
 
@@ -166,6 +174,40 @@ def load_org_preset() -> dict[str, Any]:
     if not ORG_PRESET_FILE.is_file():
         return {}
     return parse_yaml(ORG_PRESET_FILE.read_text(encoding="utf-8"))
+
+
+def org_active(cwd: Path | None = None) -> bool:
+    """Espelha hooks/org-only.sh --check em Python puro (stdlib only)."""
+    import subprocess
+
+    cfg = load_config()
+    if not cfg.get("org_enabled"):
+        return False
+    preset = load_org_preset()
+    if not preset:
+        return False
+    target = str(cwd or Path.cwd())
+    pattern = str(preset.get("remote_pattern") or "")
+    if pattern:
+        proc = subprocess.run(
+            ["git", "-C", target, "remote", "-v"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+        )
+        if proc.returncode == 0 and re.search(pattern, proc.stdout, re.IGNORECASE):
+            return True
+    marker = str(preset.get("claude_md_marker") or "")
+    if not marker:
+        return False
+    top_proc = subprocess.run(
+        ["git", "-C", target, "rev-parse", "--show-toplevel"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+    )
+    root = Path(top_proc.stdout.strip()) if top_proc.returncode == 0 and top_proc.stdout.strip() else Path(target)
+    claude_md = root / "CLAUDE.md"
+    try:
+        return claude_md.is_file() and marker in claude_md.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
 
 
 def mods_selected(cfg: dict[str, Any]) -> list[str]:
